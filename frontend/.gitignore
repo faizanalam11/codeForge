@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+.bun/
+
+# Build outputs
+dist/
+dist-ssr/
+build/
+coverage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Local / cache files
+*.local
+*.log

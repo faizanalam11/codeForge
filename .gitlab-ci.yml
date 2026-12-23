@@ -1,0 +1,69 @@
+default:
+  image: oven/bun:1-debian
+  cache:
+    key:
+      files:
+        - bun.lock
+    paths:
+      - ~/.bun/install/cache
+  before_script:
+    - bun --version
+    - bun install --frozen-lockfile
+
+variables:
+  NODE_ENV: "test"
+
+stages:
+  - validate
+  - test
+  - build
+
+# Stage 1: Static Typecheck & Validation
+typecheck:
+  stage: validate
+  script:
+    - bun run typecheck
+
+# Stage 2: Frontend Tests
+test-frontend:
+  stage: test
+  script:
+    - bun test frontend/src/features/assistant/__tests__/assist.test.ts
+
+# Stage 3: Backend & Runtime Integration Tests
+test-backend:
+  stage: test
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq docker.io
+    - bun --version
+    - bun install --frozen-lockfile
+    - docker pull python:3.12-slim-bookworm
+    - docker pull node:22-bookworm-slim
+    - docker pull gcc:14-bookworm
+    - docker pull golang:1.23-bookworm
+  script:
+    - export GEMINI_API_KEY="ci-test-key-placeholder"
+    - bun test backend/src/__tests__/
+
+# Stage 4: Monorepo Production Build
+build:
+  stage: build
+  script:
+    - bun run build
+  artifacts:
+    name: "codeforge-dist-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - backend/dist/
+      - frontend/dist/
+    expire_in: 14 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_TAG'
+
